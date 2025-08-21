@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Snake Game with Levels, Obstacles & Sound</title>
+  <style>
+    body {
+      margin: 0;
+      background: #111;
+      color: #fff;
+      font-family: Arial, sans-serif;
+      overflow: hidden;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+    }
+    canvas {
+      background: #000;
+      display: block;
+    }
+    #levelPopup, #gameOverScreen {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(0,0,0,0.85);
+      padding: 20px 40px;
+      border-radius: 12px;
+      font-size: 24px;
+      text-align: center;
+      display: none;
+    }
+    #gameOverScreen button {
+      margin-top: 15px;
+      padding: 10px 20px;
+      font-size: 18px;
+      border: none;
+      border-radius: 8px;
+      background: #28a745;
+      color: #fff;
+      cursor: pointer;
+    }
+    #dpad {
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: grid;
+      grid-template-columns: 60px 60px 60px;
+      grid-template-rows: 60px 60px 60px;
+      gap: 10px;
+      user-select: none;
+    }
+    .btn {
+      background: rgba(255,255,255,0.2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 10px;
+      font-size: 28px;
+      cursor: pointer;
+    }
+    .empty { visibility: hidden; }
+
+    #soundToggle {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      background: rgba(0,0,0,0.6);
+      border: none;
+      border-radius: 50%;
+      width: 50px;
+      height: 50px;
+      color: #fff;
+      font-size: 22px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+  <div id="levelPopup"></div>
+  <div id="gameOverScreen">
+    <div id="gameOverText"></div>
+    <button onclick="restartGame()">Restart</button>
+  </div>
+
+  <div id="dpad">
+    <div class="empty"></div>
+    <div class="btn" onclick="setDirection('UP')">⬆️</div>
+    <div class="empty"></div>
+    <div class="btn" onclick="setDirection('LEFT')">⬅️</div>
+    <div class="empty"></div>
+    <div class="btn" onclick="setDirection('RIGHT')">➡️</div>
+    <div class="empty"></div>
+    <div class="btn" onclick="setDirection('DOWN')">⬇️</div>
+    <div class="empty"></div>
+  </div>
+
+  <button id="soundToggle">🔇</button>
+
+  <!-- Sounds -->
+  <audio id="bgMusic" src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_38bce52f9b.mp3?filename=background-music.mp3" loop></audio>
+  <audio id="eatSound" src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_5f03a7f.mp3?filename=pop.mp3"></audio>
+  <audio id="levelUpSound" src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_f3.mp3?filename=level-up.mp3"></audio>
+  <audio id="gameOverSound" src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_d2.mp3?filename=game-over.mp3"></audio>
+
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    const tileSize = 20;
+    let snake, direction, food, gameLoop, score, level, obstacles, speed;
+    let highScore = 0;
+    let isMuted = true;
+
+    const bgMusic = document.getElementById('bgMusic');
+    const eatSound = document.getElementById('eatSound');
+    const levelUpSound = document.getElementById('levelUpSound');
+    const gameOverSound = document.getElementById('gameOverSound');
+
+    function playSound(sound) {
+      if (!isMuted) {
+        sound.currentTime = 0;
+        sound.play();
+      }
+    }
+
+    document.getElementById('soundToggle').onclick = function() {
+      isMuted = !isMuted;
+      this.textContent = isMuted ? '🔇' : '🔊';
+      if (!isMuted) bgMusic.play(); else bgMusic.pause();
+    };
+
+    function startGame() {
+      snake = [{x: 10, y: 10}];
+      direction = 'RIGHT';
+      food = randomPosition();
+      score = 0;
+      level = 1;
+      speed = 150;
+      obstacles = [];
+      hideGameOver();
+      showLevelPopup(level);
+      setTimeout(() => {
+        gameLoop = setInterval(update, speed);
+      }, 1000);
+    }
+
+    function restartGame() {
+      clearInterval(gameLoop);
+      startGame();
+    }
+
+    function randomPosition() {
+      return {
+        x: Math.floor(Math.random() * (canvas.width / tileSize)),
+        y: Math.floor(Math.random() * (canvas.height / tileSize))
+      };
+    }
+
+    function showLevelPopup(lv) {
+      const popup = document.getElementById('levelPopup');
+      popup.textContent = `Level ${lv}`;
+      popup.style.display = 'block';
+      playSound(levelUpSound);
+      setTimeout(() => popup.style.display = 'none', 1000);
+    }
+
+    function gameOver() {
+      clearInterval(gameLoop);
+      playSound(gameOverSound);
+      if (score > highScore) highScore = score;
+      document.getElementById('gameOverText').innerHTML =
+        `Game Over<br>Score: ${score}<br>High Score: ${highScore}<br>Level Reached: ${level}`;
+      document.getElementById('gameOverScreen').style.display = 'block';
+    }
+
+    function hideGameOver() {
+      document.getElementById('gameOverScreen').style.display = 'none';
+    }
+
+    function update() {
+      let head = { ...snake[0] };
+      if (direction === 'UP') head.y--;
+      if (direction === 'DOWN') head.y++;
+      if (direction === 'LEFT') head.x--;
+      if (direction === 'RIGHT') head.x++;
+
+      // Wrap
+      if (head.x < 0) head.x = canvas.width / tileSize - 1;
+      if (head.y < 0) head.y = canvas.height / tileSize - 1;
+      if (head.x >= canvas.width / tileSize) head.x = 0;
+      if (head.y >= canvas.height / tileSize) head.y = 0;
+
+      if (snake.some(seg => seg.x === head.x && seg.y === head.y) ||
+          obstacles.some(ob => ob.x === head.x && ob.y === head.y)) {
+        return gameOver();
+      }
+
+      snake.unshift(head);
+
+      if (head.x === food.x && head.y === food.y) {
+        score++;
+        playSound(eatSound);
+        food = randomPosition();
+        if (score % 5 === 0) {
+          level++;
+          speed = Math.max(50, speed - 15);
+          obstacles.push(randomPosition());
+          clearInterval(gameLoop);
+          showLevelPopup(level);
+          setTimeout(() => {
+            gameLoop = setInterval(update, speed);
+          }, 1000);
+        }
+      } else {
+        snake.pop();
+      }
+
+      draw();
+    }
+
+    function draw() {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = 'lime';
+      snake.forEach(seg => ctx.fillRect(seg.x * tileSize, seg.y * tileSize, tileSize, tileSize));
+
+      ctx.fillStyle = 'red';
+      ctx.fillRect(food.x * tileSize, food.y * tileSize, tileSize, tileSize);
+
+      ctx.fillStyle = 'gray';
+      obstacles.forEach(ob => ctx.fillRect(ob.x * tileSize, ob.y * tileSize, tileSize, tileSize));
+
+      ctx.fillStyle = 'white';
+      ctx.font = '20px Arial';
+      ctx.fillText(`Score: ${score}  Level: ${level}  High: ${highScore}`, 10, 30);
+    }
+
+    function setDirection(dir) {
+      if (dir === 'UP' && direction !== 'DOWN') direction = 'UP';
+      if (dir === 'DOWN' && direction !== 'UP') direction = 'DOWN';
+      if (dir === 'LEFT' && direction !== 'RIGHT') direction = 'LEFT';
+      if (dir === 'RIGHT' && direction !== 'LEFT') direction = 'RIGHT';
+      if (bgMusic.paused && !isMuted) bgMusic.play(); // Start music on first move
+    }
+
+    window.addEventListener('keydown', e => {
+      if (e.key === 'ArrowUp') setDirection('UP');
+      if (e.key === 'ArrowDown') setDirection('DOWN');
+      if (e.key === 'ArrowLeft') setDirection('LEFT');
+      if (e.key === 'ArrowRight') setDirection('RIGHT');
+    });
+
+    startGame();
+  </script>
+</body>
+</html>
